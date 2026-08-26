@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Compute Bottlenecks</title>
+<meta name="description" content="Interactive model of the logic, memory and power
+ constraints on AI compute scaling, after the Dwarkesh Patel / Dylan Patel podcast.">
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: #0d1117;
+  color: #e8edf4;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: #38bdf8; }
+
+.app { display: flex; align-items: stretch; min-height: 100vh; }
+
+/* ---------------- sidebar ---------------- */
+/* The column stretches so its background runs the full page height; the panel
+   inside it is what actually sticks. */
+.sidebar-col {
+  flex: 0 0 302px; width: 302px;
+  background: #182029;
+  border-right: 1px solid rgba(255,255,255,0.09);
+}
+.sidebar {
+  position: sticky; top: 0;
+  max-height: 100vh; overflow-y: auto;
+  padding: 26px 22px 34px;
+}
+.sidebar h2 {
+  margin: 0 0 4px; font-size: 11px; font-weight: 600;
+  letter-spacing: .11em; text-transform: uppercase; color: #38bdf8;
+}
+.sidebar .hint { margin: 0 0 24px; font-size: 12px; color: #6b7889; }
+
+.control { margin-bottom: 22px; }
+.control-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.control-label { font-size: 12.5px; color: #9aa7b8; }
+.control-value {
+  font-size: 13px; font-weight: 600; color: #38bdf8;
+  font-variant-numeric: tabular-nums;
+}
+.control-note { margin-top: 5px; font-size: 11px; color: #6b7889; line-height: 1.45; }
+
+input[type=range] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 22px; margin: 7px 0 0; background: transparent; cursor: pointer;
+}
+input[type=range]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px; background: #2b3644;
+}
+input[type=range]::-moz-range-track {
+  height: 4px; border-radius: 2px; background: #2b3644;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 15px; height: 15px; margin-top: -5.5px; border-radius: 50%;
+  background: #38bdf8; border: 2px solid #182029;
+  box-shadow: 0 0 0 1px #38bdf8;
+}
+input[type=range]::-moz-range-thumb {
+  width: 15px; height: 15px; border-radius: 50%;
+  background: #38bdf8; border: 2px solid #182029;
+  box-shadow: 0 0 0 1px #38bdf8;
+}
+input[type=range]:focus-visible { outline: none; }
+input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgba(56,189,248,.42); }
+input[type=range]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px rgba(56,189,248,.42); }
+
+.btn {
+  width: 100%; margin-top: 6px; padding: 9px 12px;
+  background: transparent; color: #9aa7b8;
+  border: 1px solid #232c38; border-radius: 7px;
+  font-family: inherit; font-size: 12.5px; cursor: pointer;
+  transition: border-color .15s, color .15s;
+}
+.btn:hover { border-color: #38bdf8; color: #38bdf8; }
+.btn:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+
+.sidebar-foot {
+  margin-top: 26px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.09);
+  font-size: 11px; line-height: 1.6; color: #6b7889;
+}
+
+/* ---------------- main ---------------- */
+.main { flex: 1 1 auto; min-width: 0; padding: 26px 30px 56px; }
+.page-head { margin-bottom: 22px; }
+.page-head h1 { margin: 0 0 6px; font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.page-head p { margin: 0; font-size: 13px; color: #9aa7b8; max-width: 78ch; }
+.page-head .src { margin-top: 7px; font-size: 12px; color: #6b7889; }
+
+/* ---------------- KPI cards ---------------- */
+.kpis {
+  display: grid; gap: 12px; margin-bottom: 22px;
+  grid-template-columns: repeat(auto-fit, minmax(216px, 1fr));
+}
+.kpi {
+  padding: 15px 16px 14px; background: #131a23;
+  border: 1px solid rgba(255,255,255,0.09); border-radius: 10px;
+}
+.kpi-label {
+  font-size: 10.5px; font-weight: 600; letter-spacing: .09em;
+  text-transform: uppercase; color: #6b7889;
+}
+.kpi-value { margin-top: 7px; font-size: 27px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; }
+.kpi-value .unit { font-size: 15px; font-weight: 500; color: #9aa7b8; margin-left: 3px; }
+.kpi-sub { margin-top: 6px; font-size: 11.5px; color: #9aa7b8; }
+.kpi-flag { display: inline-flex; align-items: center; gap: 7px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+
+/* ---------------- tabs ---------------- */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid rgba(255,255,255,0.09); margin-bottom: 20px; }
+.tab {
+  padding: 10px 15px; background: transparent; border: 0;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+  color: #6b7889; font-family: inherit; font-size: 13px; cursor: pointer;
+  transition: color .15s, border-color .15s;
+}
+.tab:hover { color: #9aa7b8; }
+.tab[aria-selected="true"] { color: #38bdf8; border-bottom-color: #38bdf8; }
+.tab:focus-visible { outline: 2px solid #38bdf8; outline-offset: -2px; border-radius: 4px; }
+.panel[hidden] { display: none; }
+
+/* ---------------- chart cards ---------------- */
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); }
+.grid.single { grid-template-columns: 1fr; }
+.card {
+  background: #131a23; border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 10px; padding: 16px 16px 10px; min-width: 0;
+}
+.card-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 4px; }
+.card-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.card-head .grow { flex: 1 1 auto; min-width: 0; }
+.card-sub { margin: 4px 0 0; font-size: 12px; color: #9aa7b8; line-height: 1.45; }
+.toggle {
+  flex: 0 0 auto; padding: 5px 10px; background: transparent;
+  color: #6b7889; border: 1px solid #232c38; border-radius: 6px;
+  font-family: inherit; font-size: 11px; cursor: pointer;
+}
+.toggle:hover { color: #38bdf8; border-color: #38bdf8; }
+.toggle[aria-pressed="true"] { color: #38bdf8; border-color: #38bdf8; }
+.toggle:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+.chart { width: 100%; }
+.card-note {
+  margin: 2px 0 8px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.09);
+  font-size: 11.5px; color: #6b7889; line-height: 1.5;
+}
+
+/* ---------------- table view ---------------- */
+.tablewrap { overflow-x: auto; margin: 4px 0 10px; }
+.tablewrap[hidden] { display: none; }
+table { border-collapse: collapse; width: 100%; font-size: 12px; }
+th, td {
+  padding: 6px 11px; text-align: right; white-space: nowrap;
+  border-bottom: 1px solid rgba(255,255,255,0.09); font-variant-numeric: tabular-nums;
+}
+th:first-child, td:first-child { text-align: left; font-variant-numeric: normal; }
+thead th { color: #6b7889; font-weight: 600; border-bottom-color: #232c38; }
+tbody td { color: #9aa7b8; }
+tbody tr:last-child td { border-bottom: 0; }
+
+/* ---------------- offline banner ---------------- */
+.banner {
+  margin-bottom: 18px; padding: 12px 15px;
+  background: rgba(208,59,59,.10); border: 1px solid rgba(208,59,59,.42);
+  border-radius: 9px; font-size: 12.5px; color: #e8edf4; line-height: 1.55;
+}
+.banner[hidden] { display: none; }
+.banner strong { color: #d03b3b; }
+
+/* ---------------- footer ---------------- */
+.notes {
+  margin-top: 26px; padding: 16px 18px; background: #131a23;
+  border: 1px solid rgba(255,255,255,0.09); border-radius: 10px;
+  font-size: 12px; color: #9aa7b8; line-height: 1.65;
+}
+.notes h4 { margin: 0 0 8px; font-size: 12px; color: #e8edf4; }
+.notes ul { margin: 0; padding-left: 18px; }
+.notes li { margin-bottom: 5px; }
+.notes strong { color: #e8edf4; font-weight: 600; }
+
+@media (max-width: 940px) {
+  .app { flex-direction: column; }
+  .sidebar-col {
+    width: 100%; flex-basis: auto;
+    border-right: 0; border-bottom: 1px solid rgba(255,255,255,0.09);
+  }
+  .sidebar { position: static; max-height: none; }
+  .main { padding: 20px 16px 40px; width: 100%; }
+  .grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="sidebar-col"><aside class="sidebar">
+    <h2>Simulation controls</h2>
+    <p class="hint">Every chart and metric on this page recomputes live from these five inputs.</p>
+    
+      <div class="control">
+        <div class="control-head">
+          <label class="control-label" for="sl-capex">Hyperscaler CapEx</label>
+          <span class="control-value" id="val-capex">$600B/yr</span>
+        </div>
+        <input type="range" id="sl-capex" min="200" max="1200" step="25"
+               value="600.0" aria-describedby="note-capex">
+        <p class="control-note" id="note-capex">Combined 2026 pipeline. Drives accelerator units, wafer demand and fleet power.</p>
+      </div>
+      <div class="control">
+        <div class="control-head">
+          <label class="control-label" for="sl-rate">H100-equiv. rental rate</label>
+          <span class="control-value" id="val-rate">$1.80/hr</span>
+        </div>
+        <input type="range" id="sl-rate" min="1.0" max="3.5" step="0.05"
+               value="1.8" aria-describedby="note-rate">
+        <p class="control-note" id="note-rate">Blended realised rate. Sets the hyperscaler curve against the $1.40 and $2.40 anchors.</p>
+      </div>
+      <div class="control">
+        <div class="control-head">
+          <label class="control-label" for="sl-highNa">ASML High-NA output</label>
+          <span class="control-value" id="val-highNa">20 tools/yr</span>
+        </div>
+        <input type="range" id="sl-highNa" min="0" max="60" step="1"
+               value="20.0" aria-describedby="note-highNa">
+        <p class="control-note" id="note-highNa">Units shipped annually from 2027. Single-exposure patterning at N2 and below.</p>
+      </div>
+      <div class="control">
+        <div class="control-head">
+          <label class="control-label" for="sl-leadTime">Grid deployment lead time</label>
+          <span class="control-value" id="val-leadTime">3.50 yrs</span>
+        </div>
+        <input type="range" id="sl-leadTime" min="1.0" max="7.0" step="0.25"
+               value="3.5" aria-describedby="note-leadTime">
+        <p class="control-note" id="note-leadTime">Interconnect queue to energised. The single biggest lever on the power deficit.</p>
+      </div>
+      <div class="control">
+        <div class="control-head">
+          <label class="control-label" for="sl-hbmScaling">HBM bandwidth scaling</label>
+          <span class="control-value" id="val-hbmScaling">25% YoY</span>
+        </div>
+        <input type="range" id="sl-hbmScaling" min="5" max="60" step="1"
+               value="25.0" aria-describedby="note-hbmScaling">
+        <p class="control-note" id="note-hbmScaling">Per-accelerator bandwidth growth against ~65%/yr FLOPs growth.</p>
+      </div>
+    <button class="btn" type="button" id="reset">Reset to defaults</button>
+    <div class="sidebar-foot">
+      <strong>How to read it.</strong> Each bottleneck is scored as demand over
+      deliverable supply at 2028. Above 1.0x that resource is actively
+      binding; the largest of the three takes the headline card.
+    </div>
+  </aside></div>
+
+  <main class="main">
+    <div class="page-head">
+      <h1>The 3 Bottlenecks to Scaling AI Compute</h1>
+      <p>A working model of the logic, memory and power constraints on AI compute
+         buildout through 2030 &mdash; plus the hyperscaler/neocloud economics and the
+         geopolitical and orbital edge cases that fall out of them.</p>
+      <p class="src">After the Dwarkesh Patel podcast with Dylan Patel (SemiAnalysis).
+         Figures are a transparent model built on public industry estimates, not
+         reported numbers &mdash; see the assumptions under each chart.</p>
+    </div>
+
+    <div class="banner" id="plotly-warning" role="status" hidden>
+      <strong>Charts unavailable.</strong> Plotly could not be loaded from the CDN, so
+      this page has fallen back to its data tables &mdash; every number the charts would
+      have drawn is still here, and the sliders still recompute it. To get the charts
+      back, reconnect to the network, or regenerate with
+      <code>python generate_dashboard.py --offline</code> to inline the library.
+    </div>
+
+    <section class="kpis" aria-label="Headline metrics">
+      <div class="kpi">
+        <div class="kpi-label">Primary bottleneck in 2028</div>
+        <div class="kpi-value kpi-flag">
+          <span class="dot" id="kpi-bottleneck-dot" style="background:#c9790a"></span>
+          <span id="kpi-bottleneck">Power</span>
+        </div>
+        <div class="kpi-sub" id="kpi-bottleneck-sub">
+          3.06x demand vs deliverable supply ·
+          next: Memory at 1.36x
+        </div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">H100-equivalent fleet (2028)</div>
+        <div class="kpi-value"><span id="kpi-fleet">56.1M</span></div>
+        <div class="kpi-sub" id="kpi-fleet-sub">
+          cumulative H100-equivalents bought through 2028
+        </div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Datacenter power deficit</div>
+        <div class="kpi-value">
+          <span id="kpi-deficit">25.0</span><span class="unit">GW</span>
+        </div>
+        <div class="kpi-sub" id="kpi-deficit-sub">
+          37.2 GW required vs 12.2 GW energised
+        </div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Blended compute cost</div>
+        <div class="kpi-value">
+          <span id="kpi-cost">$0.131</span><span class="unit">/ PFLOP-hr</span>
+        </div>
+        <div class="kpi-sub" id="kpi-cost-sub">
+          terrestrial, incl. power at 17.3%/yr escalation
+        </div>
+      </div></section>
+
+    <div class="tabs" role="tablist" aria-label="Dashboard sections"><button class="tab" role="tab" id="tab-bottlenecks-btn" aria-controls="tab-bottlenecks"
+                aria-selected="true"
+                tabindex="0">The 3 Big Bottlenecks</button><button class="tab" role="tab" id="tab-economics-btn" aria-controls="tab-economics"
+                aria-selected="false"
+                tabindex="-1">Hyperscaler &amp; Lab Economics</button><button class="tab" role="tab" id="tab-geo-btn" aria-controls="tab-geo"
+                aria-selected="false"
+                tabindex="-1">Geopolitical &amp; Edge Scenarios</button></div>
+
+    <section class="panel" id="tab-bottlenecks" role="tabpanel" aria-labelledby="tab-bottlenecks-btn">
+      <div class="grid">
+        
+        <div class="card">
+          <div class="card-head">
+            <div class="grow">
+              <h3>Logic &mdash; EUV tool output vs wafer demand</h3>
+              <p class="card-sub">AI-allocated leading-edge wafer supply against the wafer demand implied by the capex pipeline.</p>
+            </div>
+            <button class="toggle" type="button" aria-pressed="false"
+                    aria-controls="table-logic">Table</button>
+          </div>
+          <div class="chart" id="chart-logic"></div>
+          <div class="tablewrap" id="table-logic" hidden></div>
+          <p class="card-note">Supply = installed Low-NA EUV scanners (~1.55 kWPM each) plus High-NA from 2027 (~2.6 kWPM each), times the share of leading-edge capacity foundries allocate to AI (10% in 2024 rising to 15% by 2030). Demand converts capex into accelerator units, then into wafers at ~30 H100-equivalents per wafer in 2024, improving 12%/yr.</p>
+        </div>
+        
+        <div class="card">
+          <div class="card-head">
+            <div class="grow">
+              <h3>Memory &mdash; the bandwidth wall</h3>
+              <p class="card-sub">HBM bytes delivered per KFLOP of compute, as FLOPs outrun bandwidth.</p>
+            </div>
+            <button class="toggle" type="button" aria-pressed="false"
+                    aria-controls="table-memory">Table</button>
+          </div>
+          <div class="chart" id="chart-memory"></div>
+          <div class="tablewrap" id="table-memory" hidden></div>
+          <p class="card-note">An H100 starts at 3.35 TB/s against ~1 PFLOP/s dense FP16, so 3.35 B/KFLOP. Compute per accelerator compounds at 65%/yr; bandwidth compounds at whatever the HBM slider says. Below ~1.5 B/KFLOP long-context attention inference is bandwidth-starved rather than compute-starved &mdash; that line is the wall.</p>
+        </div>
+      </div>
+      <div class="grid single" style="margin-top:14px">
+        
+        <div class="card">
+          <div class="card-head">
+            <div class="grow">
+              <h3>Power &mdash; installed vs required gigawatts</h3>
+              <p class="card-sub">What the fleet draws against what the grid has actually energised.</p>
+            </div>
+            <button class="toggle" type="button" aria-pressed="false"
+                    aria-controls="table-power">Table</button>
+          </div>
+          <div class="chart" id="chart-power"></div>
+          <div class="tablewrap" id="table-power" hidden></div>
+          <p class="card-note">Fleet power is summed per vintage: a 2030 accelerator worth 20 H100e does not draw 20x an H100, so watts-per-H100e falls 22%/yr. Installed capacity runs a commitment pipeline &mdash; the industry commits to close the gap it can see, capped by turbine, transformer and interconnect throughput, and that commitment energises one lead time later. The flat early years are real: capacity landing in 2025 was committed before anyone was planning for this.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="tab-economics" role="tabpanel" aria-labelledby="tab-economics-btn" hidden>
+      <div class="grid single">
+        
+        <div class="card">
+          <div class="card-head">
+            <div class="grow">
+              <h3>Where a year of hyperscaler capex goes</h3>
+              <p class="card-sub">The headline number broken into what it physically buys.</p>
+            </div>
+            <button class="toggle" type="button" aria-pressed="false"
+                    aria-controls="table-capex">Table</button>
+          </div>
+          <div class="chart" id="chart-capex"></div>
+          <div class="tablewrap" id="table-capex" hidden></div>
+          <p class="card-note">Long-lead items (shells, turbine deposits, PPAs, grid interconnect) are roughly 30% of spend and are committed years before the silicon they will eventually host &mdash; which is why a capex number and a compute number are not the same thing on the same date.</p>
+        </div>
+      </div>
+      <div class="grid single" style="margin-top:14px">
+        
+        <div class="card">
+          <div class="card-head">
+            <div class="grow">
+              <h3>Neocloud vs hyperscaler unit economics</h3>
+              <p class="card-sub">Cumulative cash per GPU across a 60-month service life.</p>
+            </div>
+            <button class="toggle" type="button" aria-pressed="false"
+                    aria-controls="table-econ">Table</button>
+          </div>
+          <div class="chart" id="chart-econ"></div>
+          <div class="tablewrap" id="table-econ" hidden></div>
+          <p class="card-note">Capital is charged up front and financing accrues monthly on the un-recovered balance, which is where a neocloud at 13.5% cost of capital separates from a hyperscaler at 5%. The $1.40/hr contract and $2.40/hr surge curves are fixed anchors; the hyperscaler curve follows the rental-rate slider, on a lower capital base and 85% utilisation.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="tab-geo" role="tabpanel" aria-labelledby="tab-geo-btn" hidden>
+      <div class="grid">
+        
+        <div class="card">
+          <div class="card-head">
+            <div class="grow">
+              <h3>US EUV vs China DUV multi-patterning</h3>
+              <p class="card-sub">Good die per tool-year, indexed to the US at each node.</p>
+            </div>
+            <button class="toggle" type="button" aria-pressed="false"
+                    aria-controls="table-geo">Table</button>
+          </div>
+          <div class="chart" id="chart-geo"></div>
+          <div class="tablewrap" id="table-geo" hidden></div>
+          <p class="card-note">Every critical layer China patterns with DUV needs three or four litho-etch cycles instead of one EUV exposure. That burns tool-hours and multiplies defect opportunities, so good die per tool-year falls roughly as the inverse of the cost penalty &mdash; 1.4x at N7 widening to 5.8x at N2. The US bars lift at N3/N2 with High-NA, which is precisely the divergence export controls are designed to produce.</p>
+        </div>
+        
+        <div class="card">
+          <div class="card-head">
+            <div class="grow">
+              <h3>Orbital vs terrestrial compute cost</h3>
+              <p class="card-sub">Dollars per PFLOP-hour delivered, log scale.</p>
+            </div>
+            <button class="toggle" type="button" aria-pressed="false"
+                    aria-controls="table-space">Table</button>
+          </div>
+          <div class="chart" id="chart-space"></div>
+          <div class="tablewrap" id="table-space" hidden></div>
+          <p class="card-note">Orbit trades a brutal up-front mass cost &mdash; launch, panels, and especially radiators at ~16 kg/kW &mdash; for free power and no cooling plant. Earth trades cheap hardware for an electricity bill that escalates as the grid tightens, so the terrestrial curve responds to the capex and lead-time sliders. Orbital only pencils if launch reaches the $180/kg floor; slow that decay and the crossover never arrives.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="notes">
+      <h4>Assumptions and limits</h4>
+      <ul>
+        <li>This is a <strong>model, not a forecast</strong>. It is built from public
+            industry estimates and the arguments made on the podcast, calibrated so the
+            2024 starting values match observable reality (~5 GW of AI datacenter load,
+            ~4M H100-class accelerators shipped, ~180 kWPM of leading-edge capacity).</li>
+        <li>The three bottleneck pressures are deliberately expressed on one comparable
+            scale &mdash; demand over deliverable supply &mdash; so the headline card can rank them.
+            All three are reachable as the primary constraint: starve High-NA and raise
+            capex for <strong>Logic</strong>, hold HBM scaling low for <strong>Memory</strong>,
+            stretch the lead time for <strong>Power</strong>.</li>
+        <li>Compute cost is quoted per <strong>PFLOP-hour</strong> rather than per FLOP:
+            the same quantity, at a magnitude you can read without counting zeros.
+            Divide by 3.6&times;10<sup>18</sup> for dollars per FLOP.</li>
+        <li>Every chart has a <strong>table view</strong> behind the "Table" button, reading
+            the same numbers the plot is drawing.</li>
+      </ul>
+    </div>
+  </main>
+</div>
+
+<script>
+
+const C = {
+  "years": [
+    2024,
+    2025,
+    2026,
+    2027,
+    2028,
+    2029,
+    2030
+  ],
+  "baseYear": 2024,
+  "focusYear": 2028,
+  "defaults": {
+    "capex": 600.0,
+    "rate": 1.8,
+    "highNaTools": 20.0,
+    "leadTime": 3.5,
+    "hbmScaling": 25.0
+  },
+  "euvBase2024": 118.0,
+  "euvAddsPerYear": 28.0,
+  "kwpmPerLowNa": 1.55,
+  "kwpmPerHighNa": 2.6,
+  "highNaFirstProductionYear": 2027,
+  "aiShareStart": 0.1,
+  "aiShareEnd": 0.15,
+  "capexGrowth": 0.17,
+  "capexAnchorYear": 2026,
+  "acceleratorShareOfCapex": 0.55,
+  "dollarsPerH100e2024": 45000.0,
+  "dollarsPerH100eDecay": 0.15,
+  "h100ePerWafer2024": 30.0,
+  "h100ePerWaferGrowth": 0.12,
+  "flopsPerAccel2024": 1.0,
+  "flopsGrowth": 0.65,
+  "bwPerAccel2024": 3.35,
+  "memoryWallThreshold": 1.5,
+  "kwPerH100e2024": 1.2,
+  "kwPerH100eDecay": 0.22,
+  "installedGw2024": 5.2,
+  "maxGwAddPerYear": 3.0,
+  "gwCeilingGrowth": 0.25,
+  "leadTimeRefYears": 3.5,
+  "preAiCommitmentGw": 1.5,
+  "capexSplit": [
+    [
+      "Data Center Shells",
+      0.2
+    ],
+    [
+      "Turbine Deposits / PPAs",
+      0.1
+    ],
+    [
+      "Logic Silicon",
+      0.27
+    ],
+    [
+      "HBM Memory",
+      0.18
+    ],
+    [
+      "Packaging / CoWoS",
+      0.08
+    ],
+    [
+      "Network / Optical",
+      0.12
+    ],
+    [
+      "Cooling & Power Distr.",
+      0.05
+    ]
+  ],
+  "gpuLifetimeMonths": 60,
+  "neocloudCapexPerGpu": 32000.0,
+  "hyperscalerCapexPerGpu": 26500.0,
+  "neocloudContractRate": 1.4,
+  "neocloudSurgeRate": 2.4,
+  "neocloudUtilContract": 0.95,
+  "neocloudUtilSurge": 0.72,
+  "hyperscalerUtil": 0.85,
+  "neocloudOpexPerGpuMonth": 210.0,
+  "hyperscalerOpexPerGpuMonth": 155.0,
+  "neocloudCostOfCapital": 0.135,
+  "hyperscalerCostOfCapital": 0.05,
+  "nodes": [
+    "N7",
+    "N5",
+    "N3",
+    "N2"
+  ],
+  "duvCostMultiplier": [
+    1.4,
+    2.2,
+    3.6,
+    5.8
+  ],
+  "usThroughputIndex": [
+    100.0,
+    100.0,
+    100.0,
+    100.0
+  ],
+  "spaceYears": [
+    2026,
+    2027,
+    2028,
+    2029,
+    2030,
+    2031,
+    2032,
+    2033,
+    2034,
+    2035
+  ],
+  "launchCost2026": 1500.0,
+  "launchCostDecay": 0.22,
+  "launchCostFloor": 180.0,
+  "kgPerKwOrbital": 16.0,
+  "orbitalLifeYears": 5.0,
+  "orbitalHardwareCostPerKw": 5200.0,
+  "terrestrialHardwareCostPerKw": 4100.0,
+  "terrestrialShellCostPerKw": 9500.0,
+  "terrestrialLifeYears": 6.0,
+  "powerPrice2026": 62.0,
+  "powerPriceGrowth": 0.09,
+  "orbitalPue": 1.02,
+  "terrestrialPue": 1.25,
+  "pflopsPerKw2026": 1.55,
+  "pflopsPerKwGrowth": 0.34
+};
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+
+function aiShare(year) {
+  const span = C.years[C.years.length - 1] - C.baseYear;
+  return lerp(C.aiShareStart, C.aiShareEnd, (year - C.baseYear) / span);
+}
+
+function calcLogicCapacity(asmlTools, years) {
+  const lowNaTools = [], highNaTools = [], leadingEdgeKwpm = [], aiAllocatedKwpm = [];
+  for (const year of years) {
+    const elapsed = year - C.baseYear;
+    const toolsLow = C.euvBase2024 + C.euvAddsPerYear * elapsed;
+    const highYears = Math.max(0, year - C.highNaFirstProductionYear + 1);
+    const toolsHigh = asmlTools * highYears;
+    const capacity = toolsLow * C.kwpmPerLowNa + toolsHigh * C.kwpmPerHighNa;
+    lowNaTools.push(toolsLow);
+    highNaTools.push(toolsHigh);
+    leadingEdgeKwpm.push(capacity);
+    aiAllocatedKwpm.push(capacity * aiShare(year));
+  }
+  return { lowNaTools, highNaTools, leadingEdgeKwpm, aiAllocatedKwpm };
+}
+
+function calcCapexByYear(capexAnchor, years) {
+  return years.map(y => capexAnchor * Math.pow(1 + C.capexGrowth, y - C.capexAnchorYear));
+}
+
+function calcFleet(capexAnchor, years) {
+  const capexByYear = calcCapexByYear(capexAnchor, years);
+  const unitsPerYear = [], waferDemandKwpm = [], cumulativeFleet = [], fleetPowerGw = [];
+  let runningUnits = 0, runningGw = 0;
+  years.forEach((year, i) => {
+    const elapsed = year - C.baseYear;
+    const price = C.dollarsPerH100e2024 * Math.pow(1 - C.dollarsPerH100eDecay, elapsed);
+    const perWafer = C.h100ePerWafer2024 * Math.pow(1 + C.h100ePerWaferGrowth, elapsed);
+    const kwEach = C.kwPerH100e2024 * Math.pow(1 - C.kwPerH100eDecay, elapsed);
+    const nUnits = capexByYear[i] * 1e9 * C.acceleratorShareOfCapex / price;
+    const kwpm = nUnits / perWafer / 12 / 1000;
+    runningUnits += nUnits;
+    runningGw += nUnits * kwEach / 1e6;
+    unitsPerYear.push(nUnits);
+    waferDemandKwpm.push(kwpm);
+    cumulativeFleet.push(runningUnits);
+    fleetPowerGw.push(runningGw);
+  });
+  return { capexByYear, unitsPerYear, waferDemandKwpm, cumulativeFleet, fleetPowerGw };
+}
+
+function calcMemory(hbmScalingPct, years) {
+  const growth = hbmScalingPct / 100;
+  const flopsPerAccel = [], bandwidthPerAccel = [], bytesPerKflop = [];
+  for (const year of years) {
+    const elapsed = year - C.baseYear;
+    const f = C.flopsPerAccel2024 * Math.pow(1 + C.flopsGrowth, elapsed);
+    const b = C.bwPerAccel2024 * Math.pow(1 + growth, elapsed);
+    flopsPerAccel.push(f);
+    bandwidthPerAccel.push(b);
+    bytesPerKflop.push(b / f);
+  }
+  return {
+    flopsPerAccel, bandwidthPerAccel, bytesPerKflop,
+    threshold: years.map(() => C.memoryWallThreshold),
+  };
+}
+
+function calcRequiredGw(capexAnchor, years) {
+  return calcFleet(capexAnchor, years).fleetPowerGw.slice();
+}
+
+function calcPowerGap(targetGw, leadTime) {
+  const n = targetGw.length;
+  const lead = Math.max(leadTime, 0.25);
+  const lagScale = C.leadTimeRefYears / lead;
+  const installed = [], commitments = [];
+
+  function commitmentAt(idx) {
+    if (idx < 0) return C.preAiCommitmentGw;
+    let lo = Math.floor(idx);
+    if (lo >= commitments.length) lo = commitments.length - 1;
+    const hi = Math.min(lo + 1, commitments.length - 1);
+    const frac = idx - lo;
+    const a = lo >= 0 ? commitments[lo] : C.preAiCommitmentGw;
+    const b = hi >= 0 ? commitments[hi] : C.preAiCommitmentGw;
+    return a + (b - a) * frac;
+  }
+
+  for (let i = 0; i < n; i++) {
+    let current;
+    if (i === 0) current = C.installedGw2024;
+    else current = installed[i - 1] + commitmentAt((i - 1) - lead + 1);
+    installed.push(current);
+    const ceiling = C.maxGwAddPerYear * lagScale * Math.pow(1 + C.gwCeilingGrowth, i);
+    const gap = Math.max(0, targetGw[i] - current);
+    commitments.push(Math.min(gap, ceiling));
+  }
+
+  const deficitGw = targetGw.map((t, i) => Math.max(0, t - installed[i]));
+  return { installedGw: installed, requiredGw: targetGw.slice(), deficitGw, commitmentsGw: commitments };
+}
+
+function calcCapexSplit(totalCapex) {
+  return {
+    labels: C.capexSplit.map(r => r[0]),
+    shares: C.capexSplit.map(r => r[1]),
+    values: C.capexSplit.map(r => totalCapex * r[1]),
+  };
+}
+
+function calcGpuEconomics(blendedRate) {
+  const months = [];
+  for (let m = 0; m <= C.gpuLifetimeMonths; m++) months.push(m);
+  const hoursPerMonth = 8760 / 12;
+
+  function curve(rate, util, capex, opex, wacc) {
+    const out = [-capex];
+    let cash = -capex;
+    for (let m = 1; m < months.length; m++) {
+      const revenue = rate * util * hoursPerMonth;
+      const outstanding = Math.max(0, capex * (1 - (m - 1) / C.gpuLifetimeMonths));
+      const finance = outstanding * wacc / 12;
+      cash += revenue - opex - finance;
+      out.push(cash);
+    }
+    return out;
+  }
+
+  return {
+    months: months.map(Number),
+    neocloudContract: curve(C.neocloudContractRate, C.neocloudUtilContract,
+      C.neocloudCapexPerGpu, C.neocloudOpexPerGpuMonth, C.neocloudCostOfCapital),
+    neocloudSurge: curve(C.neocloudSurgeRate, C.neocloudUtilSurge,
+      C.neocloudCapexPerGpu, C.neocloudOpexPerGpuMonth, C.neocloudCostOfCapital),
+    hyperscalerBlended: curve(blendedRate, C.hyperscalerUtil,
+      C.hyperscalerCapexPerGpu, C.hyperscalerOpexPerGpuMonth, C.hyperscalerCostOfCapital),
+  };
+}
+
+function calcGeopolitics(asmlTools) {
+  const usIndex = [], chinaIndex = [];
+  C.nodes.forEach((_node, i) => {
+    const base = C.usThroughputIndex[i];
+    const lift = i >= 2 ? 1 + 0.30 * Math.min(1, asmlTools / C.defaults.highNaTools) : 1;
+    usIndex.push(base * lift);
+    chinaIndex.push(base / C.duvCostMultiplier[i]);
+  });
+  return { nodes: C.nodes.slice(), usIndex, chinaIndex, costMultiplier: C.duvCostMultiplier.slice() };
+}
+
+function calcSpaceVsTerrestrial(powerPriceGrowthScale) {
+  const scale = powerPriceGrowthScale === undefined ? 1 : powerPriceGrowthScale;
+  const years = C.spaceYears;
+  const spaceCost = [], terrestrialCost = [], launchCost = [];
+
+  for (const year of years) {
+    const elapsed = year - years[0];
+
+    let lc = C.launchCost2026 * Math.pow(1 - C.launchCostDecay, elapsed);
+    lc = Math.max(lc, C.launchCostFloor);
+    launchCost.push(lc);
+
+    const launchPerKw = lc * C.kgPerKwOrbital;
+    const capitalPerKw = launchPerKw + C.orbitalHardwareCostPerKw;
+    const hours = C.orbitalLifeYears * 8760;
+    const orbitalCostPerKwh = capitalPerKw / hours;
+
+    const tCapital = C.terrestrialHardwareCostPerKw + C.terrestrialShellCostPerKw;
+    const tHours = C.terrestrialLifeYears * 8760;
+    const growth = C.powerPriceGrowth * scale;
+    const priceMwh = C.powerPrice2026 * Math.pow(1 + growth, elapsed);
+    const energyPerKwh = priceMwh / 1000 * C.terrestrialPue;
+    const terraCostPerKwh = tCapital / tHours + energyPerKwh;
+
+    const pflopsPerKw = C.pflopsPerKw2026 * Math.pow(1 + C.pflopsPerKwGrowth, elapsed);
+    spaceCost.push(orbitalCostPerKwh * C.orbitalPue / pflopsPerKw);
+    terrestrialCost.push(terraCostPerKwh / pflopsPerKw);
+  }
+  return { years: years.slice(), spaceCost, terrestrialCost, launchCost };
+}
+
+function computeState(capex, rate, highNa, leadTime, hbmScaling) {
+  const years = C.years;
+  const logic = calcLogicCapacity(highNa, years);
+  const fleet = calcFleet(capex, years);
+  const memory = calcMemory(hbmScaling, years);
+  const required = calcRequiredGw(capex, years);
+  const power = calcPowerGap(required, leadTime);
+  const econ = calcGpuEconomics(rate);
+  const geo = calcGeopolitics(highNa);
+  const capexSplit = calcCapexSplit(capex);
+
+  const fi = years.indexOf(C.focusYear);
+
+  const logicPressure = fleet.waferDemandKwpm[fi] / Math.max(logic.aiAllocatedKwpm[fi], 1e-9);
+  const memoryPressure = C.memoryWallThreshold / Math.max(memory.bytesPerKflop[fi], 1e-9);
+  const powerPressure = required[fi] / Math.max(power.installedGw[fi], 1e-9);
+
+  const ranked = [["Logic", logicPressure], ["Memory", memoryPressure], ["Power", powerPressure]];
+  ranked.sort((a, b) => b[1] - a[1]);
+
+  const powerPriceScale = 1 + 0.45 * clamp(powerPressure - 1, 0, 2.5);
+  const space = calcSpaceVsTerrestrial(powerPriceScale);
+
+  const si = space.years.indexOf(C.focusYear) >= 0 ? space.years.indexOf(C.focusYear) : 0;
+
+  const pressures = {};
+  ranked.forEach(([k, v]) => { pressures[k] = v; });
+
+  return {
+    logic, fleet, memory, power, econ, geo, space, capexSplit, powerPriceScale,
+    kpi: {
+      bottleneck: ranked[0][0],
+      bottleneckPressure: ranked[0][1],
+      runnerUp: ranked[1][0],
+      runnerUpPressure: ranked[1][1],
+      pressures,
+      fleetSize: fleet.cumulativeFleet[fi],
+      powerDeficit: power.deficitGw[fi],
+      requiredGw: required[fi],
+      installedGw: power.installedGw[fi],
+      blendedCost: space.terrestrialCost[si],
+      bytesPerKflop: memory.bytesPerKflop[fi],
+    },
+  };
+}
+
+// ---------------------------------------------------------------- helpers
+const THEME = {"page": "#0d1117", "surface": "#131a23", "surface_2": "#182029", "border": "rgba(255,255,255,0.09)", "border_solid": "#232c38", "text": "#e8edf4", "text_2": "#9aa7b8", "text_muted": "#6b7889", "grid": "#1e2732", "axis": "#2b3644", "series_1": "#1b96c9", "series_2": "#a855f7", "series_3": "#c9790a", "accent_cyan": "#38bdf8", "accent_violet": "#c084fc", "accent_amber": "#f59e0b", "critical": "#d03b3b", "good": "#0ca30c"};
+const SLIDER_FORMATS = {"capex": "$%dB/yr", "rate": "$%.2f/hr", "highNa": "%d tools/yr", "leadTime": "%.2f yrs", "hbmScaling": "%d%% YoY"};
+
+function sprintfLite(pattern, value) {
+  return pattern.replace(/%\.(\d)f/, (_m, d) => value.toFixed(Number(d)))
+                .replace(/%d/, () => Math.round(value).toLocaleString('en-US'))
+                .replace(/%%/, '%');
+}
+
+function fmtCompact(n) {
+  const a = Math.abs(n);
+  if (a >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+  if (a >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+  if (a >= 1e3) return (n / 1e3).toFixed(1) + 'k';
+  return n.toFixed(a >= 10 ? 0 : 1);
+}
+
+function fmtCell(n) {
+  if (typeof n !== 'number' || !isFinite(n)) return String(n ?? '');
+  const a = Math.abs(n);
+  if (a >= 1e6) return fmtCompact(n);
+  if (a >= 100) return n.toFixed(0);
+  if (a >= 1) return n.toFixed(2);
+  return n.toFixed(3);
+}
+
+/** Fractional index where series `a` crosses below series `b`, else null. */
+function crossingIndex(a, b) {
+  for (let i = 1; i < a.length; i++) {
+    const prev = a[i - 1] - b[i - 1];
+    const cur = a[i] - b[i];
+    if (prev >= 0 && cur < 0) {
+      const span = prev - cur;
+      return span === 0 ? i : (i - 1) + prev / span;
+    }
+  }
+  return null;
+}
+
+/** Interpolate a series at a fractional index. */
+function at(series, idx) {
+  const lo = Math.floor(idx);
+  const hi = Math.min(lo + 1, series.length - 1);
+  return series[lo] + (series[hi] - series[lo]) * (idx - lo);
+}
+
+// ---------------------------------------------------------------- controls
+const CONTROL_IDS = ['capex', 'rate', 'highNa', 'leadTime', 'hbmScaling'];
+
+function readControls() {
+  const v = {};
+  for (const id of CONTROL_IDS) v[id] = parseFloat(document.getElementById('sl-' + id).value);
+  return v;
+}
+
+function paintControlValues(v) {
+  for (const id of CONTROL_IDS) {
+    document.getElementById('val-' + id).textContent = sprintfLite(SLIDER_FORMATS[id], v[id]);
+  }
+}
+
+// ---------------------------------------------------------------- KPI cards
+const BOTTLENECK_COLOR = {
+  Logic: THEME.series_1,
+  Memory: THEME.series_2,
+  Power: THEME.series_3,
+};
+
+function updateKpis(s) {
+  const k = s.kpi;
+
+  document.getElementById('kpi-bottleneck').textContent = k.bottleneck;
+  document.getElementById('kpi-bottleneck-dot').style.background = BOTTLENECK_COLOR[k.bottleneck];
+  document.getElementById('kpi-bottleneck-sub').textContent =
+    `${k.bottleneckPressure.toFixed(2)}x demand vs deliverable supply · ` +
+    `next: ${k.runnerUp} at ${k.runnerUpPressure.toFixed(2)}x`;
+
+  document.getElementById('kpi-fleet').textContent = fmtCompact(k.fleetSize);
+  document.getElementById('kpi-fleet-sub').textContent =
+    `cumulative H100-equivalents bought through ${C.focusYear}`;
+
+  document.getElementById('kpi-deficit').textContent = k.powerDeficit.toFixed(1);
+  document.getElementById('kpi-deficit-sub').textContent =
+    `${k.requiredGw.toFixed(1)} GW required vs ${k.installedGw.toFixed(1)} GW energised`;
+
+  document.getElementById('kpi-cost').textContent = '$' + k.blendedCost.toFixed(3);
+  document.getElementById('kpi-cost-sub').textContent =
+    `terrestrial, incl. power at ${(C.powerPriceGrowth * s.powerPriceScale * 100).toFixed(1)}%/yr escalation`;
+}
+
+// ---------------------------------------------------------------- charts
+// One spec per chart, and it is the only place a series is defined: the plot
+// and its table twin both read from here, so they cannot drift apart, and the
+// table keeps working even if Plotly never loads.
+const CHART_SPECS = {
+  'chart-logic': {
+    axis: 'Year', step: 1,
+    x: () => C.years,
+    series: s => [
+      { name: 'AI-allocated supply (kWPM)', y: s.logic.aiAllocatedKwpm },
+      { name: 'GPU wafer demand (kWPM)', y: s.fleet.waferDemandKwpm },
+    ],
+    relayout: s => {
+      const hna = readControls().highNa;
+      return {
+        'annotations[0].y': s.logic.aiAllocatedKwpm[C.years.indexOf(C.highNaFirstProductionYear)],
+        'annotations[0].text': hna > 0
+          ? `High-NA enters production (${Math.round(hna)}/yr)`
+          : 'No High-NA capacity',
+      };
+    },
+  },
+
+  'chart-memory': {
+    axis: 'Year', step: 1,
+    x: () => C.years,
+    series: s => [
+      { name: 'HBM bytes per KFLOP', y: s.memory.bytesPerKflop },
+      { name: 'Memory wall', y: s.memory.threshold },
+    ],
+    relayout: s => {
+      const idx = crossingIndex(s.memory.bytesPerKflop, s.memory.threshold);
+      if (idx === null) return { 'annotations[0].visible': false };
+      return {
+        'annotations[0].visible': true,
+        'annotations[0].x': C.years[0] + idx,
+        'annotations[0].y': C.memoryWallThreshold,
+        'annotations[0].text': `wall crossed ${(C.years[0] + idx).toFixed(1)}`,
+      };
+    },
+  },
+
+  'chart-power': {
+    axis: 'Year', step: 1,
+    x: () => C.years,
+    series: s => [
+      { name: 'Required by fleet (GW)', y: s.power.requiredGw },
+      { name: 'Installed & energised (GW)', y: s.power.installedGw },
+    ],
+    relayout: s => {
+      const fi = C.years.indexOf(C.focusYear);
+      return {
+        'annotations[0].y': s.power.requiredGw[fi],
+        'annotations[0].text': `${s.power.deficitGw[fi].toFixed(1)} GW short in ${C.focusYear}`,
+      };
+    },
+  },
+
+  'chart-capex': {
+    axis: 'Line item', step: 1,
+    // The waterfall's final bar is a computed total, so it is fed a 0 while the
+    // table shows the sum it actually represents.
+    x: s => s.capexSplit.labels.concat(['Total']),
+    series: s => {
+      const vals = s.capexSplit.values;
+      const total = vals.reduce((a, b) => a + b, 0);
+      return [{
+        name: '$B / year',
+        y: vals.concat([0]),
+        text: vals.map(v => '$' + Math.round(v).toLocaleString('en-US') + 'B')
+                  .concat(['$' + Math.round(total).toLocaleString('en-US') + 'B']),
+        tableY: vals.concat([total]),
+      }];
+    },
+  },
+
+  'chart-econ': {
+    axis: 'Month', step: 6,
+    x: s => s.econ.months,
+    series: s => {
+      const toK = arr => arr.map(v => v / 1000);
+      return [
+        { name: `Neocloud @ $${C.neocloudSurgeRate.toFixed(2)}/hr surge ($k)`,
+          y: toK(s.econ.neocloudSurge) },
+        { name: 'Hyperscaler @ blended rate ($k)', y: toK(s.econ.hyperscalerBlended) },
+        { name: `Neocloud @ $${C.neocloudContractRate.toFixed(2)}/hr contract ($k)`,
+          y: toK(s.econ.neocloudContract) },
+      ];
+    },
+    relayout: s => {
+      const zeros = s.econ.hyperscalerBlended.map(() => 0);
+      const idx = crossingIndex(zeros, s.econ.hyperscalerBlended);
+      if (idx === null) return { 'annotations[0].visible': false };
+      return {
+        'annotations[0].visible': true,
+        'annotations[0].x': idx,
+        'annotations[0].y': 0,
+        'annotations[0].text': `hyperscaler breakeven · month ${Math.round(idx)}`,
+      };
+    },
+  },
+
+  'chart-geo': {
+    axis: 'Node', step: 1,
+    x: s => s.geo.nodes,
+    series: s => [
+      { name: 'US / allied (EUV)', y: s.geo.usIndex,
+        text: s.geo.usIndex.map(v => v.toFixed(0)) },
+      { name: 'China (DUV multi-patterning)', y: s.geo.chinaIndex,
+        text: s.geo.chinaIndex.map(v => v.toFixed(0)) },
+    ],
+  },
+
+  'chart-space': {
+    axis: 'Year', step: 1,
+    x: s => s.space.years,
+    series: s => [
+      { name: 'Terrestrial ($/PFLOP-hr)', y: s.space.terrestrialCost },
+      { name: 'Orbital ($/PFLOP-hr)', y: s.space.spaceCost },
+    ],
+    relayout: s => {
+      const idx = crossingIndex(s.space.spaceCost, s.space.terrestrialCost);
+      if (idx === null) return { 'annotations[0].visible': false };
+      return {
+        'annotations[0].visible': true,
+        'annotations[0].x': s.space.years[0] + idx,
+        // log axis: Plotly reads annotation y in log10 units
+        'annotations[0].y': Math.log10(at(s.space.terrestrialCost, idx)),
+        'annotations[0].text': `orbital undercuts Earth · ${(s.space.years[0] + idx).toFixed(1)}`,
+      };
+    },
+  },
+};
+
+function updateCharts(s) {
+  if (!window.Plotly) return;   // tables and metrics carry on without it
+  for (const id of Object.keys(CHART_SPECS)) {
+    const spec = CHART_SPECS[id];
+    const series = spec.series(s);
+    const update = { y: series.map(d => d.y) };
+    if (series.some(d => d.text)) update.text = series.map(d => d.text || null);
+    Plotly.restyle(id, update, series.map((_d, i) => i));
+    if (spec.relayout) Plotly.relayout(id, spec.relayout(s));
+  }
+}
+
+// ---------------------------------------------------------------- tables
+function buildTable(chartId, s) {
+  const wrap = document.getElementById('table-' + chartId.replace('chart-', ''));
+  const spec = CHART_SPECS[chartId];
+  if (!wrap || !spec) return;
+
+  const xs = typeof spec.x === 'function' ? spec.x(s) : spec.x;
+  const series = spec.series(s);
+  const headers = [spec.axis].concat(series.map(d => d.name));
+
+  const rowAt = i => [String(xs[i])].concat(
+    series.map(d => fmtCell((d.tableY || d.y)[i])));
+
+  const rows = [];
+  for (let i = 0; i < xs.length; i += spec.step) rows.push(rowAt(i));
+  // The final point matters most on a projection -- never let the step drop it.
+  if ((xs.length - 1) % spec.step !== 0) rows.push(rowAt(xs.length - 1));
+
+  wrap.innerHTML = '<table><thead><tr>' +
+    headers.map(h => `<th scope="col">${h}</th>`).join('') +
+    '</tr></thead><tbody>' +
+    rows.map(r => '<tr>' + r.map((c, i) =>
+      i === 0 ? `<th scope="row">${c}</th>` : `<td>${c}</td>`).join('') + '</tr>').join('') +
+    '</tbody></table>';
+}
+
+function refreshVisibleTables(s) {
+  document.querySelectorAll('.tablewrap:not([hidden])').forEach(w => {
+    buildTable('chart-' + w.id.replace('table-', ''), s);
+  });
+}
+
+/** If the Plotly CDN is unreachable, say so and fall back to the tables. */
+function handleMissingPlotly() {
+  if (window.Plotly) return;
+  const banner = document.getElementById('plotly-warning');
+  if (banner) banner.hidden = false;
+  document.querySelectorAll('.chart').forEach(c => { c.hidden = true; });
+  document.querySelectorAll('.toggle').forEach(btn => {
+    const wrap = document.getElementById(btn.getAttribute('aria-controls'));
+    wrap.hidden = false;
+    btn.setAttribute('aria-pressed', 'true');
+    btn.textContent = 'Hide table';
+  });
+}
+
+// ---------------------------------------------------------------- wiring
+let frame = null;
+
+function render() {
+  const v = readControls();
+  paintControlValues(v);
+  const s = computeState(v.capex, v.rate, v.highNa, v.leadTime, v.hbmScaling);
+  updateKpis(s);
+  updateCharts(s);
+  refreshVisibleTables(s);
+}
+
+function scheduleRender() {
+  if (frame !== null) cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(() => { frame = null; render(); });
+}
+
+function initControls() {
+  for (const id of CONTROL_IDS) {
+    document.getElementById('sl-' + id).addEventListener('input', scheduleRender);
+  }
+  document.getElementById('reset').addEventListener('click', () => {
+    const d = C.defaults;
+    const map = { capex: d.capex, rate: d.rate, highNa: d.highNaTools,
+                  leadTime: d.leadTime, hbmScaling: d.hbmScaling };
+    for (const id of CONTROL_IDS) document.getElementById('sl-' + id).value = map[id];
+    render();
+  });
+}
+
+function initTabs() {
+  const tabs = Array.from(document.querySelectorAll('.tab'));
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      tabs.forEach(t => {
+        const on = t === tab;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+      });
+      // Plotly cannot measure a hidden div, so size the revealed charts now.
+      if (window.Plotly) {
+        document.getElementById(tab.getAttribute('aria-controls'))
+          .querySelectorAll('.chart').forEach(c => Plotly.Plots.resize(c));
+      }
+      render();
+    });
+    tab.addEventListener('keydown', ev => {
+      const i = tabs.indexOf(tab);
+      let next = null;
+      if (ev.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+      if (ev.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+      if (next) { ev.preventDefault(); next.focus(); next.click(); }
+    });
+  });
+}
+
+function initToggles() {
+  document.querySelectorAll('.toggle').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const wrap = document.getElementById(btn.getAttribute('aria-controls'));
+      const show = wrap.hidden;
+      wrap.hidden = !show;
+      btn.setAttribute('aria-pressed', String(show));
+      btn.textContent = show ? 'Hide table' : 'Table';
+      if (show) render();
+    });
+  });
+}
+
+window.addEventListener('resize', () => {
+  if (!window.Plotly) return;
+  document.querySelectorAll('.panel:not([hidden]) .chart')
+    .forEach(c => Plotly.Plots.resize(c));
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  // The initial plots are server-rendered by the block below this script;
+  // wait for them so the first restyle cannot race a half-built figure.
+  Promise.all(window.__PLOTS__ || []).then(() => {
+    handleMissingPlotly();
+    initControls();
+    initTabs();
+    initToggles();
+    render();
+  });
+});
+
+</script>
+
+<script>
+window.__PLOTS__ = [];
+  (function(){ var f = {"data": [{"cliponaxis": false, "fill": "tozeroy", "fillcolor": "rgba(27,150,201,0.13)", "hovertemplate": "<b>%{x}</b><br>Supply %{y:.1f} kWPM<extra></extra>", "line": {"color": "#1b96c9", "dash": "solid", "shape": "spline", "smoothing": 0.5, "width": 2}, "mode": "lines+text", "name": "AI-allocated leading-edge supply", "text": ["", "", "", "", "", "", "Supply"], "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "middle right", "x": [2024, 2025, 2026, 2027, 2028, 2029, 2030], "y": [18.290000000000003, 24.515833333333337, 31.465, 45.6375, 61.4, 78.75250000000001, 97.695], "type": "scatter"}, {"cliponaxis": false, "hovertemplate": "<b>%{x}</b><br>Demand %{y:.1f} kWPM<extra></extra>", "line": {"color": "#a855f7", "dash": "solid", "shape": "spline", "smoothing": 0.5, "width": 2}, "mode": "lines+text", "name": "GPU wafer demand", "text": ["", "", "", "", "", "", "Demand"], "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "middle right", "x": [2024, 2025, 2026, 2027, 2028, 2029, 2030], "y": [14.880831594981645, 18.28841698122744, 22.476310785752208, 27.62319707912824, 33.94867708254205, 41.72263885144347, 51.27677253801352], "type": "scatter"}], "layout": {"template": {"data": {"histogram2dcontour": [{"type": "histogram2dcontour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "choropleth": [{"type": "choropleth", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "histogram2d": [{"type": "histogram2d", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "heatmap": [{"type": "heatmap", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "contourcarpet": [{"type": "contourcarpet", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "contour": [{"type": "contour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "surface": [{"type": "surface", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "mesh3d": [{"type": "mesh3d", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "scatter": [{"fillpattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}, "type": "scatter"}], "parcoords": [{"type": "parcoords", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolargl": [{"type": "scatterpolargl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "bar": [{"error_x": {"color": "#2a3f5f"}, "error_y": {"color": "#2a3f5f"}, "marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "bar"}], "scattergeo": [{"type": "scattergeo", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolar": [{"type": "scatterpolar", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "histogram": [{"marker": {"pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "histogram"}], "scattergl": [{"type": "scattergl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatter3d": [{"type": "scatter3d", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattermap": [{"type": "scattermap", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterternary": [{"type": "scatterternary", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattercarpet": [{"type": "scattercarpet", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "carpet": [{"aaxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "baxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "type": "carpet"}], "table": [{"cells": {"fill": {"color": "#EBF0F8"}, "line": {"color": "white"}}, "header": {"fill": {"color": "#C8D4E3"}, "line": {"color": "white"}}, "type": "table"}], "barpolar": [{"marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "barpolar"}], "pie": [{"automargin": true, "type": "pie"}]}, "layout": {"autotypenumbers": "strict", "colorway": ["#636efa", "#EF553B", "#00cc96", "#ab63fa", "#FFA15A", "#19d3f3", "#FF6692", "#B6E880", "#FF97FF", "#FECB52"], "font": {"color": "#2a3f5f"}, "hovermode": "closest", "hoverlabel": {"align": "left"}, "paper_bgcolor": "white", "plot_bgcolor": "#E5ECF6", "polar": {"bgcolor": "#E5ECF6", "angularaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "radialaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "ternary": {"bgcolor": "#E5ECF6", "aaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "baxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "caxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "coloraxis": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "colorscale": {"sequential": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "sequentialminus": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "diverging": [[0, "#8e0152"], [0.1, "#c51b7d"], [0.2, "#de77ae"], [0.3, "#f1b6da"], [0.4, "#fde0ef"], [0.5, "#f7f7f7"], [0.6, "#e6f5d0"], [0.7, "#b8e186"], [0.8, "#7fbc41"], [0.9, "#4d9221"], [1, "#276419"]]}, "xaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "yaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "scene": {"xaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "yaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "zaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}}, "shapedefaults": {"line": {"color": "#2a3f5f"}}, "annotationdefaults": {"arrowcolor": "#2a3f5f", "arrowhead": 0, "arrowwidth": 1}, "geo": {"bgcolor": "white", "landcolor": "#E5ECF6", "subunitcolor": "white", "showland": true, "showlakes": true, "lakecolor": "white"}, "title": {"x": 0.05}}}, "font": {"family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12, "color": "#9aa7b8"}, "margin": {"l": 64, "r": 104, "t": 54, "b": 52}, "hoverlabel": {"font": {"color": "#e8edf4", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12}, "bgcolor": "#182029", "bordercolor": "#232c38"}, "legend": {"font": {"size": 11.5, "color": "#9aa7b8"}, "orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0, "bgcolor": "rgba(0,0,0,0)"}, "xaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": ""}, "tickfont": {"size": 11, "color": "#6b7889"}, "showgrid": false, "zeroline": false, "linecolor": "#2b3644", "linewidth": 1, "ticks": "outside", "ticklen": 4, "tickcolor": "#2b3644", "range": [2023.88, 2030.12], "dtick": 1}, "yaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": "Wafer starts per month (thousands)"}, "tickfont": {"size": 11, "color": "#6b7889"}, "showgrid": true, "gridcolor": "#1e2732", "gridwidth": 1, "zeroline": false, "linecolor": "rgba(0,0,0,0)", "ticks": ""}, "paper_bgcolor": "rgba(0,0,0,0)", "plot_bgcolor": "rgba(0,0,0,0)", "height": 380, "hovermode": "x unified", "annotations": [{"align": "left", "arrowcolor": "#f59e0b", "arrowhead": 0, "arrowsize": 1, "arrowwidth": 1, "ax": -6, "ay": -42, "bgcolor": "rgba(19,26,35,0.86)", "borderpad": 4, "font": {"color": "#f59e0b", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "showarrow": true, "text": "High-NA enters production", "x": 2027, "xref": "x", "y": 45.6375, "yref": "y"}]}};
+    window.__PLOTS__.push(Plotly.newPlot('chart-logic', f.data, f.layout, {"displayModeBar": false, "responsive": true})); })();
+  (function(){ var f = {"data": [{"cliponaxis": false, "fill": "tozeroy", "fillcolor": "rgba(168,85,247,0.13)", "hovertemplate": "<b>%{x}</b><br>%{y:.2f} B/KFLOP<extra></extra>", "line": {"color": "#a855f7", "dash": "solid", "shape": "spline", "smoothing": 0.5, "width": 2}, "mode": "lines+text", "name": "HBM bytes per KFLOP", "text": ["", "", "", "", "", "", "Ratio"], "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "middle right", "x": [2024, 2025, 2026, 2027, 2028, 2029, 2030], "y": [3.35, 2.537878787878788, 1.9226354453627184, 1.4565420040626653, 1.1034409121686861, 0.8359400849762774, 0.6332879431638465], "type": "scatter"}, {"cliponaxis": false, "hovertemplate": "Memory wall %{y:.2f} B/KFLOP<extra></extra>", "line": {"color": "#c9790a", "dash": "dash", "shape": "spline", "smoothing": 0.5, "width": 2}, "mode": "lines", "name": "Memory wall (1.50 B/KFLOP)", "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "middle right", "x": [2024, 2025, 2026, 2027, 2028, 2029, 2030], "y": [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5], "type": "scatter"}], "layout": {"template": {"data": {"histogram2dcontour": [{"type": "histogram2dcontour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "choropleth": [{"type": "choropleth", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "histogram2d": [{"type": "histogram2d", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "heatmap": [{"type": "heatmap", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "contourcarpet": [{"type": "contourcarpet", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "contour": [{"type": "contour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "surface": [{"type": "surface", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "mesh3d": [{"type": "mesh3d", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "scatter": [{"fillpattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}, "type": "scatter"}], "parcoords": [{"type": "parcoords", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolargl": [{"type": "scatterpolargl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "bar": [{"error_x": {"color": "#2a3f5f"}, "error_y": {"color": "#2a3f5f"}, "marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "bar"}], "scattergeo": [{"type": "scattergeo", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolar": [{"type": "scatterpolar", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "histogram": [{"marker": {"pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "histogram"}], "scattergl": [{"type": "scattergl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatter3d": [{"type": "scatter3d", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattermap": [{"type": "scattermap", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterternary": [{"type": "scatterternary", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattercarpet": [{"type": "scattercarpet", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "carpet": [{"aaxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "baxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "type": "carpet"}], "table": [{"cells": {"fill": {"color": "#EBF0F8"}, "line": {"color": "white"}}, "header": {"fill": {"color": "#C8D4E3"}, "line": {"color": "white"}}, "type": "table"}], "barpolar": [{"marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "barpolar"}], "pie": [{"automargin": true, "type": "pie"}]}, "layout": {"autotypenumbers": "strict", "colorway": ["#636efa", "#EF553B", "#00cc96", "#ab63fa", "#FFA15A", "#19d3f3", "#FF6692", "#B6E880", "#FF97FF", "#FECB52"], "font": {"color": "#2a3f5f"}, "hovermode": "closest", "hoverlabel": {"align": "left"}, "paper_bgcolor": "white", "plot_bgcolor": "#E5ECF6", "polar": {"bgcolor": "#E5ECF6", "angularaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "radialaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "ternary": {"bgcolor": "#E5ECF6", "aaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "baxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "caxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "coloraxis": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "colorscale": {"sequential": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "sequentialminus": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "diverging": [[0, "#8e0152"], [0.1, "#c51b7d"], [0.2, "#de77ae"], [0.3, "#f1b6da"], [0.4, "#fde0ef"], [0.5, "#f7f7f7"], [0.6, "#e6f5d0"], [0.7, "#b8e186"], [0.8, "#7fbc41"], [0.9, "#4d9221"], [1, "#276419"]]}, "xaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "yaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "scene": {"xaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "yaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "zaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}}, "shapedefaults": {"line": {"color": "#2a3f5f"}}, "annotationdefaults": {"arrowcolor": "#2a3f5f", "arrowhead": 0, "arrowwidth": 1}, "geo": {"bgcolor": "white", "landcolor": "#E5ECF6", "subunitcolor": "white", "showland": true, "showlakes": true, "lakecolor": "white"}, "title": {"x": 0.05}}}, "font": {"family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12, "color": "#9aa7b8"}, "margin": {"l": 64, "r": 104, "t": 54, "b": 52}, "hoverlabel": {"font": {"color": "#e8edf4", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12}, "bgcolor": "#182029", "bordercolor": "#232c38"}, "legend": {"font": {"size": 11.5, "color": "#9aa7b8"}, "orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0, "bgcolor": "rgba(0,0,0,0)"}, "xaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": ""}, "tickfont": {"size": 11, "color": "#6b7889"}, "showgrid": false, "zeroline": false, "linecolor": "#2b3644", "linewidth": 1, "ticks": "outside", "ticklen": 4, "tickcolor": "#2b3644", "range": [2023.88, 2030.12], "dtick": 1}, "yaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": "Bytes per KFLOP  (TB/s per PFLOP/s)"}, "tickfont": {"size": 11, "color": "#6b7889"}, "showgrid": true, "gridcolor": "#1e2732", "gridwidth": 1, "zeroline": false, "linecolor": "rgba(0,0,0,0)", "ticks": "", "rangemode": "tozero"}, "paper_bgcolor": "rgba(0,0,0,0)", "plot_bgcolor": "rgba(0,0,0,0)", "height": 380, "hovermode": "x unified", "annotations": [{"align": "left", "arrowcolor": "#f59e0b", "arrowhead": 0, "arrowsize": 1, "arrowwidth": 1, "ax": 0, "ay": -40, "bgcolor": "rgba(19,26,35,0.86)", "borderpad": 4, "font": {"color": "#f59e0b", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "showarrow": true, "text": "crossing", "x": 2027, "xref": "x", "y": 1.5, "yref": "y"}]}};
+    window.__PLOTS__.push(Plotly.newPlot('chart-memory', f.data, f.layout, {"displayModeBar": false, "responsive": true})); })();
+  (function(){ var f = {"data": [{"cliponaxis": false, "hovertemplate": "<b>%{x}</b><br>Required %{y:.1f} GW<extra></extra>", "line": {"color": "#a855f7", "dash": "solid", "shape": "spline", "smoothing": 0.5, "width": 2}, "mode": "lines+text", "name": "Required by fleet", "text": ["", "", "", "", "", "", "Required"], "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "middle right", "x": [2024, 2025, 2026, 2027, 2028, 2029, 2030], "y": [6.42851924903207, 13.330480033345795, 20.740749929539568, 28.696764408676554, 37.23871595415939, 46.40975710758014, 56.25621846829988], "type": "scatter"}, {"cliponaxis": false, "fill": "tozeroy", "fillcolor": "rgba(27,150,201,0.13)", "hovertemplate": "<b>%{x}</b><br>Installed %{y:.1f} GW<extra></extra>", "line": {"color": "#1b96c9", "dash": "solid", "shape": "spline", "smoothing": 0.5, "width": 2}, "mode": "lines+text", "name": "Installed & energised", "text": ["", "", "", "", "", "", "Installed"], "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "middle right", "x": [2024, 2025, 2026, 2027, 2028, 2029, 2030], "y": [5.2, 6.7, 8.2, 9.7, 12.189259624516033, 16.408009624516033, 21.681447124516033], "type": "scatter"}], "layout": {"template": {"data": {"histogram2dcontour": [{"type": "histogram2dcontour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "choropleth": [{"type": "choropleth", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "histogram2d": [{"type": "histogram2d", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "heatmap": [{"type": "heatmap", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "contourcarpet": [{"type": "contourcarpet", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "contour": [{"type": "contour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "surface": [{"type": "surface", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "mesh3d": [{"type": "mesh3d", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "scatter": [{"fillpattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}, "type": "scatter"}], "parcoords": [{"type": "parcoords", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolargl": [{"type": "scatterpolargl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "bar": [{"error_x": {"color": "#2a3f5f"}, "error_y": {"color": "#2a3f5f"}, "marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "bar"}], "scattergeo": [{"type": "scattergeo", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolar": [{"type": "scatterpolar", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "histogram": [{"marker": {"pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "histogram"}], "scattergl": [{"type": "scattergl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatter3d": [{"type": "scatter3d", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattermap": [{"type": "scattermap", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterternary": [{"type": "scatterternary", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattercarpet": [{"type": "scattercarpet", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "carpet": [{"aaxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "baxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "type": "carpet"}], "table": [{"cells": {"fill": {"color": "#EBF0F8"}, "line": {"color": "white"}}, "header": {"fill": {"color": "#C8D4E3"}, "line": {"color": "white"}}, "type": "table"}], "barpolar": [{"marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "barpolar"}], "pie": [{"automargin": true, "type": "pie"}]}, "layout": {"autotypenumbers": "strict", "colorway": ["#636efa", "#EF553B", "#00cc96", "#ab63fa", "#FFA15A", "#19d3f3", "#FF6692", "#B6E880", "#FF97FF", "#FECB52"], "font": {"color": "#2a3f5f"}, "hovermode": "closest", "hoverlabel": {"align": "left"}, "paper_bgcolor": "white", "plot_bgcolor": "#E5ECF6", "polar": {"bgcolor": "#E5ECF6", "angularaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "radialaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "ternary": {"bgcolor": "#E5ECF6", "aaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "baxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "caxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "coloraxis": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "colorscale": {"sequential": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "sequentialminus": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "diverging": [[0, "#8e0152"], [0.1, "#c51b7d"], [0.2, "#de77ae"], [0.3, "#f1b6da"], [0.4, "#fde0ef"], [0.5, "#f7f7f7"], [0.6, "#e6f5d0"], [0.7, "#b8e186"], [0.8, "#7fbc41"], [0.9, "#4d9221"], [1, "#276419"]]}, "xaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "yaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "scene": {"xaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "yaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "zaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}}, "shapedefaults": {"line": {"color": "#2a3f5f"}}, "annotationdefaults": {"arrowcolor": "#2a3f5f", "arrowhead": 0, "arrowwidth": 1}, "geo": {"bgcolor": "white", "landcolor": "#E5ECF6", "subunitcolor": "white", "showland": true, "showlakes": true, "lakecolor": "white"}, "title": {"x": 0.05}}}, "font": {"family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12, "color": "#9aa7b8"}, "margin": {"l": 64, "r": 104, "t": 54, "b": 52}, "hoverlabel": {"font": {"color": "#e8edf4", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12}, "bgcolor": "#182029", "bordercolor": "#232c38"}, "legend": {"font": {"size": 11.5, "color": "#9aa7b8"}, "orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0, "bgcolor": "rgba(0,0,0,0)"}, "xaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": ""}, "tickfont": {"size": 11, "color": "#6b7889"}, "showgrid": false, "zeroline": false, "linecolor": "#2b3644", "linewidth": 1, "ticks": "outside", "ticklen": 4, "tickcolor": "#2b3644", "range": [2023.88, 2030.12], "dtick": 1}, "yaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": "Gigawatts"}, "tickfont": {"size": 11, "color": "#6b7889"}, "showgrid": true, "gridcolor": "#1e2732", "gridwidth": 1, "zeroline": false, "linecolor": "rgba(0,0,0,0)", "ticks": ""}, "paper_bgcolor": "rgba(0,0,0,0)", "plot_bgcolor": "rgba(0,0,0,0)", "height": 380, "hovermode": "x unified", "annotations": [{"align": "left", "arrowcolor": "#d03b3b", "arrowhead": 0, "arrowsize": 1, "arrowwidth": 1, "ax": -4, "ay": -38, "bgcolor": "rgba(19,26,35,0.86)", "borderpad": 4, "font": {"color": "#d03b3b", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "showarrow": true, "text": "deficit", "x": 2028, "xref": "x", "y": 37.23871595415939, "yref": "y"}]}};
+    window.__PLOTS__.push(Plotly.newPlot('chart-power', f.data, f.layout, {"displayModeBar": false, "responsive": true})); })();
+  (function(){ var f = {"data": [{"cliponaxis": false, "connector": {"line": {"color": "#2b3644", "width": 1}}, "decreasing": {"marker": {"color": "#c9790a"}}, "hovertemplate": "<b>%{x}</b><br>$%{y:,.0f}B<extra></extra>", "increasing": {"marker": {"color": "#1b96c9"}}, "measure": ["relative", "relative", "relative", "relative", "relative", "relative", "relative", "total"], "orientation": "v", "text": ["$120B", "$60B", "$162B", "$108B", "$48B", "$72B", "$30B", "$600B"], "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "outside", "totals": {"marker": {"color": "#a855f7"}}, "x": ["Data Center Shells", "Turbine Deposits / PPAs", "Logic Silicon", "HBM Memory", "Packaging / CoWoS", "Network / Optical", "Cooling & Power Distr.", "Total"], "y": [120.0, 60.0, 162.0, 108.0, 48.0, 72.0, 30.0, 0.0], "type": "waterfall"}], "layout": {"template": {"data": {"histogram2dcontour": [{"type": "histogram2dcontour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "choropleth": [{"type": "choropleth", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "histogram2d": [{"type": "histogram2d", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "heatmap": [{"type": "heatmap", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "contourcarpet": [{"type": "contourcarpet", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "contour": [{"type": "contour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "surface": [{"type": "surface", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "mesh3d": [{"type": "mesh3d", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "scatter": [{"fillpattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}, "type": "scatter"}], "parcoords": [{"type": "parcoords", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolargl": [{"type": "scatterpolargl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "bar": [{"error_x": {"color": "#2a3f5f"}, "error_y": {"color": "#2a3f5f"}, "marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "bar"}], "scattergeo": [{"type": "scattergeo", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolar": [{"type": "scatterpolar", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "histogram": [{"marker": {"pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "histogram"}], "scattergl": [{"type": "scattergl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatter3d": [{"type": "scatter3d", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattermap": [{"type": "scattermap", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterternary": [{"type": "scatterternary", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattercarpet": [{"type": "scattercarpet", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "carpet": [{"aaxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "baxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "type": "carpet"}], "table": [{"cells": {"fill": {"color": "#EBF0F8"}, "line": {"color": "white"}}, "header": {"fill": {"color": "#C8D4E3"}, "line": {"color": "white"}}, "type": "table"}], "barpolar": [{"marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "barpolar"}], "pie": [{"automargin": true, "type": "pie"}]}, "layout": {"autotypenumbers": "strict", "colorway": ["#636efa", "#EF553B", "#00cc96", "#ab63fa", "#FFA15A", "#19d3f3", "#FF6692", "#B6E880", "#FF97FF", "#FECB52"], "font": {"color": "#2a3f5f"}, "hovermode": "closest", "hoverlabel": {"align": "left"}, "paper_bgcolor": "white", "plot_bgcolor": "#E5ECF6", "polar": {"bgcolor": "#E5ECF6", "angularaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "radialaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "ternary": {"bgcolor": "#E5ECF6", "aaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "baxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "caxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "coloraxis": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "colorscale": {"sequential": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "sequentialminus": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "diverging": [[0, "#8e0152"], [0.1, "#c51b7d"], [0.2, "#de77ae"], [0.3, "#f1b6da"], [0.4, "#fde0ef"], [0.5, "#f7f7f7"], [0.6, "#e6f5d0"], [0.7, "#b8e186"], [0.8, "#7fbc41"], [0.9, "#4d9221"], [1, "#276419"]]}, "xaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "yaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "scene": {"xaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "yaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "zaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}}, "shapedefaults": {"line": {"color": "#2a3f5f"}}, "annotationdefaults": {"arrowcolor": "#2a3f5f", "arrowhead": 0, "arrowwidth": 1}, "geo": {"bgcolor": "white", "landcolor": "#E5ECF6", "subunitcolor": "white", "showland": true, "showlakes": true, "lakecolor": "white"}, "title": {"x": 0.05}}}, "font": {"family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12, "color": "#9aa7b8"}, "margin": {"l": 64, "r": 32, "t": 44, "b": 96}, "hoverlabel": {"font": {"color": "#e8edf4", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12}, "bgcolor": "#182029", "bordercolor": "#232c38"}, "legend": {"font": {"size": 11.5, "color": "#9aa7b8"}, "orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0, "bgcolor": "rgba(0,0,0,0)"}, "xaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": ""}, "tickfont": {"size": 10.5, "color": "#6b7889"}, "showgrid": false, "zeroline": false, "linecolor": "#2b3644", "linewidth": 1, "ticks": "outside", "ticklen": 4, "tickcolor": "#2b3644", "tickangle": -32}, "yaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": "$ Billions per year"}, "tickfont": {"size": 11, "color": "#6b7889"}, "showgrid": true, "gridcolor": "#1e2732", "gridwidth": 1, "zeroline": false, "linecolor": "rgba(0,0,0,0)", "ticks": ""}, "paper_bgcolor": "rgba(0,0,0,0)", "plot_bgcolor": "rgba(0,0,0,0)", "height": 420, "showlegend": false, "hovermode": "closest", "waterfallgap": 0.52}};
+    window.__PLOTS__.push(Plotly.newPlot('chart-capex', f.data, f.layout, {"displayModeBar": false, "responsive": true})); })();
+  (function(){ var f = {"data": [{"cliponaxis": false, "hovertemplate": "Month %{x:.0f}<br>$%{y:,.1f}k<extra></extra>", "line": {"color": "#c9790a", "dash": "solid", "shape": "spline", "smoothing": 0.5, "width": 2}, "mode": "lines+text", "name": "Neocloud @ $2.40/hr surge", "text": ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "Surge"], "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "middle right", "x": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0, 50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0], "y": [-32.0, -31.30856, -30.611120000000003, -29.907680000000003, -29.198240000000006, -28.482800000000008, -27.761360000000007, -27.03392000000001, -26.30048000000001, -25.561040000000013, -24.815600000000014, -24.064160000000015, -23.306720000000016, -22.543280000000017, -21.773840000000018, -20.998400000000018, -20.21696000000002, -19.42952000000002, -18.636080000000025, -17.836640000000024, -17.031200000000027, -16.219760000000026, -15.402320000000024, -14.578880000000025, -13.749440000000025, -12.914000000000023, -12.072560000000022, -11.225120000000022, -10.371680000000023, -9.512240000000022, -8.64680000000002, -7.7753600000000205, -6.8979200000000205, -6.014480000000019, -5.125040000000019, -4.229600000000018, -3.3281600000000187, -2.4207200000000184, -1.5072800000000184, -0.5878400000000183, 0.3375999999999817, 1.2690399999999817, 2.206479999999982, 3.149919999999982, 4.099359999999982, 5.054799999999983, 6.016239999999984, 6.983679999999984, 7.957119999999985, 8.936559999999984, 9.921999999999985, 10.913439999999985, 11.910879999999986, 12.914319999999988, 13.923759999999987, 14.939199999999987, 15.960639999999989, 16.988079999999986, 18.021519999999985, 19.060959999999984, 20.106399999999983], "type": "scatter"}, {"cliponaxis": false, "hovertemplate": "Month %{x:.0f}<br>$%{y:,.1f}k<extra></extra>", "line": {"color": "#1b96c9", "dash": "solid", "shape": "spline", "smoothing": 0.5, "width": 2}, "mode": "lines+text", "name": "Hyperscaler @ blended rate", "text": ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "Hyperscaler"], "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "middle right", "x": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0, 50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0], "y": [-26.5, -25.648516666666666, -24.795193055555554, -23.94002916666667, -23.083025000000003, -22.22418055555556, -21.363495833333335, -20.500970833333334, -19.636605555555555, -18.7704, -17.902354166666665, -17.032468055555555, -16.160741666666667, -15.287174999999998, -14.411768055555553, -13.53452083333333, -12.655433333333331, -11.774505555555553, -10.891737499999998, -10.007129166666664, -9.120680555555554, -8.232391666666665, -7.342262499999998, -6.450293055555553, -5.556483333333331, -4.66083333333333, -3.7633430555555525, -2.8640124999999967, -1.962841666666663, -1.0598305555555518, -0.15497916666666287, 0.7517125000000039, 1.6602444444444484, 2.5706166666666705, 3.4828291666666704, 4.3968819444444485, 5.312775000000004, 6.230508333333338, 7.150081944444449, 8.071495833333337, 8.994750000000005, 9.91984444444445, 10.846779166666673, 11.775554166666673, 12.706169444444452, 13.638625000000006, 14.57292083333334, 15.509056944444453, 16.44703333333334, 17.386850000000006, 18.32850694444445, 19.272004166666672, 20.217341666666673, 21.164519444444455, 22.11353750000001, 23.064395833333343, 24.017094444444453, 24.971633333333344, 25.92801250000001, 26.88623194444445, 27.846291666666673], "type": "scatter"}, {"cliponaxis": false, "hovertemplate": "Month %{x:.0f}<br>$%{y:,.1f}k<extra></extra>", "line": {"color": "#a855f7", "dash": "solid", "shape": "spline", "smoothing": 0.5, "width": 2}, "mode": "lines+text", "name": "Neocloud @ $1.40/hr contract", "text": ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "Contract"], "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "middle right", "x": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0, 50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0], "y": [-32.0, -31.5991, -31.192199999999996, -30.779299999999996, -30.360399999999995, -29.935499999999994, -29.504599999999993, -29.06769999999999, -28.62479999999999, -28.175899999999988, -27.720999999999986, -27.260099999999984, -26.79319999999998, -26.320299999999982, -25.84139999999998, -25.35649999999998, -24.865599999999976, -24.368699999999976, -23.865799999999975, -23.35689999999997, -22.84199999999997, -22.32109999999997, -21.794199999999968, -21.261299999999967, -20.722399999999965, -20.177499999999963, -19.62659999999996, -19.069699999999962, -18.50679999999996, -17.937899999999956, -17.362999999999957, -16.782099999999954, -16.195199999999954, -15.602299999999955, -15.003399999999957, -14.398499999999956, -13.787599999999957, -13.170699999999957, -12.547799999999958, -11.918899999999958, -11.283999999999958, -10.643099999999958, -9.99619999999996, -9.343299999999958, -8.68439999999996, -8.01949999999996, -7.34859999999996, -6.67169999999996, -5.988799999999961, -5.299899999999962, -4.604999999999962, -3.9040999999999624, -3.1971999999999627, -2.484299999999963, -1.765399999999963, -1.0404999999999631, -0.3095999999999633, 0.42730000000003654, 1.1702000000000363, 1.9191000000000362, 2.6740000000000363], "type": "scatter"}], "layout": {"template": {"data": {"histogram2dcontour": [{"type": "histogram2dcontour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "choropleth": [{"type": "choropleth", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "histogram2d": [{"type": "histogram2d", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "heatmap": [{"type": "heatmap", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "contourcarpet": [{"type": "contourcarpet", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "contour": [{"type": "contour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "surface": [{"type": "surface", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "mesh3d": [{"type": "mesh3d", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "scatter": [{"fillpattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}, "type": "scatter"}], "parcoords": [{"type": "parcoords", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolargl": [{"type": "scatterpolargl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "bar": [{"error_x": {"color": "#2a3f5f"}, "error_y": {"color": "#2a3f5f"}, "marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "bar"}], "scattergeo": [{"type": "scattergeo", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolar": [{"type": "scatterpolar", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "histogram": [{"marker": {"pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "histogram"}], "scattergl": [{"type": "scattergl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatter3d": [{"type": "scatter3d", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattermap": [{"type": "scattermap", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterternary": [{"type": "scatterternary", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattercarpet": [{"type": "scattercarpet", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "carpet": [{"aaxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "baxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "type": "carpet"}], "table": [{"cells": {"fill": {"color": "#EBF0F8"}, "line": {"color": "white"}}, "header": {"fill": {"color": "#C8D4E3"}, "line": {"color": "white"}}, "type": "table"}], "barpolar": [{"marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "barpolar"}], "pie": [{"automargin": true, "type": "pie"}]}, "layout": {"autotypenumbers": "strict", "colorway": ["#636efa", "#EF553B", "#00cc96", "#ab63fa", "#FFA15A", "#19d3f3", "#FF6692", "#B6E880", "#FF97FF", "#FECB52"], "font": {"color": "#2a3f5f"}, "hovermode": "closest", "hoverlabel": {"align": "left"}, "paper_bgcolor": "white", "plot_bgcolor": "#E5ECF6", "polar": {"bgcolor": "#E5ECF6", "angularaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "radialaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "ternary": {"bgcolor": "#E5ECF6", "aaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "baxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "caxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "coloraxis": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "colorscale": {"sequential": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "sequentialminus": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "diverging": [[0, "#8e0152"], [0.1, "#c51b7d"], [0.2, "#de77ae"], [0.3, "#f1b6da"], [0.4, "#fde0ef"], [0.5, "#f7f7f7"], [0.6, "#e6f5d0"], [0.7, "#b8e186"], [0.8, "#7fbc41"], [0.9, "#4d9221"], [1, "#276419"]]}, "xaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "yaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "scene": {"xaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "yaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "zaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}}, "shapedefaults": {"line": {"color": "#2a3f5f"}}, "annotationdefaults": {"arrowcolor": "#2a3f5f", "arrowhead": 0, "arrowwidth": 1}, "geo": {"bgcolor": "white", "landcolor": "#E5ECF6", "subunitcolor": "white", "showland": true, "showlakes": true, "lakecolor": "white"}, "title": {"x": 0.05}}}, "font": {"family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12, "color": "#9aa7b8"}, "margin": {"l": 64, "r": 104, "t": 54, "b": 52}, "hoverlabel": {"font": {"color": "#e8edf4", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12}, "bgcolor": "#182029", "bordercolor": "#232c38"}, "legend": {"font": {"size": 11.5, "color": "#9aa7b8"}, "orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0, "bgcolor": "rgba(0,0,0,0)"}, "xaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": "Months in service"}, "tickfont": {"size": 11, "color": "#6b7889"}, "showgrid": false, "zeroline": false, "linecolor": "#2b3644", "linewidth": 1, "ticks": "outside", "ticklen": 4, "tickcolor": "#2b3644", "range": [0, 61], "dtick": 12}, "yaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": "Cumulative cash per GPU ($ thousands)"}, "tickfont": {"size": 11, "color": "#6b7889"}, "showgrid": true, "gridcolor": "#1e2732", "gridwidth": 1, "zeroline": false, "linecolor": "rgba(0,0,0,0)", "ticks": ""}, "paper_bgcolor": "rgba(0,0,0,0)", "plot_bgcolor": "rgba(0,0,0,0)", "height": 420, "hovermode": "x unified", "shapes": [{"line": {"color": "#2b3644", "width": 1}, "type": "line", "x0": 0, "x1": 60, "xref": "x", "y0": 0, "y1": 0, "yref": "y"}], "annotations": [{"align": "left", "arrowcolor": "#f59e0b", "arrowhead": 0, "arrowsize": 1, "arrowwidth": 1, "ax": 0, "ay": -36, "bgcolor": "rgba(19,26,35,0.86)", "borderpad": 4, "font": {"color": "#f59e0b", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "showarrow": true, "text": "breakeven", "x": 31, "xref": "x", "y": 0, "yref": "y"}]}};
+    window.__PLOTS__.push(Plotly.newPlot('chart-econ', f.data, f.layout, {"displayModeBar": false, "responsive": true})); })();
+  (function(){ var f = {"data": [{"cliponaxis": false, "hovertemplate": "<b>%{x}</b><br>US index %{y:.0f}<extra></extra>", "insidetextanchor": "end", "marker": {"color": "#1b96c9", "line": {"color": "#131a23", "width": 2}}, "name": "US / allied  (EUV single-exposure)", "text": ["100", "100", "130", "130"], "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "outside", "x": ["N7", "N5", "N3", "N2"], "y": [100.0, 100.0, 130.0, 130.0], "type": "bar"}, {"cliponaxis": false, "customdata": [1.4, 2.2, 3.6, 5.8], "hovertemplate": "<b>%{x}</b><br>China index %{y:.0f}<br>Multi-patterning penalty %{customdata:.1f}\u00d7<extra></extra>", "marker": {"color": "#a855f7", "line": {"color": "#131a23", "width": 2}}, "name": "China  (DUV multi-patterning)", "text": ["71", "45", "28", "17"], "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "outside", "x": ["N7", "N5", "N3", "N2"], "y": [71.42857142857143, 45.45454545454545, 27.77777777777778, 17.24137931034483], "type": "bar"}], "layout": {"template": {"data": {"histogram2dcontour": [{"type": "histogram2dcontour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "choropleth": [{"type": "choropleth", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "histogram2d": [{"type": "histogram2d", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "heatmap": [{"type": "heatmap", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "contourcarpet": [{"type": "contourcarpet", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "contour": [{"type": "contour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "surface": [{"type": "surface", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "mesh3d": [{"type": "mesh3d", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "scatter": [{"fillpattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}, "type": "scatter"}], "parcoords": [{"type": "parcoords", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolargl": [{"type": "scatterpolargl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "bar": [{"error_x": {"color": "#2a3f5f"}, "error_y": {"color": "#2a3f5f"}, "marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "bar"}], "scattergeo": [{"type": "scattergeo", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolar": [{"type": "scatterpolar", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "histogram": [{"marker": {"pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "histogram"}], "scattergl": [{"type": "scattergl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatter3d": [{"type": "scatter3d", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattermap": [{"type": "scattermap", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterternary": [{"type": "scatterternary", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattercarpet": [{"type": "scattercarpet", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "carpet": [{"aaxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "baxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "type": "carpet"}], "table": [{"cells": {"fill": {"color": "#EBF0F8"}, "line": {"color": "white"}}, "header": {"fill": {"color": "#C8D4E3"}, "line": {"color": "white"}}, "type": "table"}], "barpolar": [{"marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "barpolar"}], "pie": [{"automargin": true, "type": "pie"}]}, "layout": {"autotypenumbers": "strict", "colorway": ["#636efa", "#EF553B", "#00cc96", "#ab63fa", "#FFA15A", "#19d3f3", "#FF6692", "#B6E880", "#FF97FF", "#FECB52"], "font": {"color": "#2a3f5f"}, "hovermode": "closest", "hoverlabel": {"align": "left"}, "paper_bgcolor": "white", "plot_bgcolor": "#E5ECF6", "polar": {"bgcolor": "#E5ECF6", "angularaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "radialaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "ternary": {"bgcolor": "#E5ECF6", "aaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "baxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "caxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "coloraxis": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "colorscale": {"sequential": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "sequentialminus": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "diverging": [[0, "#8e0152"], [0.1, "#c51b7d"], [0.2, "#de77ae"], [0.3, "#f1b6da"], [0.4, "#fde0ef"], [0.5, "#f7f7f7"], [0.6, "#e6f5d0"], [0.7, "#b8e186"], [0.8, "#7fbc41"], [0.9, "#4d9221"], [1, "#276419"]]}, "xaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "yaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "scene": {"xaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "yaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "zaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}}, "shapedefaults": {"line": {"color": "#2a3f5f"}}, "annotationdefaults": {"arrowcolor": "#2a3f5f", "arrowhead": 0, "arrowwidth": 1}, "geo": {"bgcolor": "white", "landcolor": "#E5ECF6", "subunitcolor": "white", "showland": true, "showlakes": true, "lakecolor": "white"}, "title": {"x": 0.05}}}, "font": {"family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12, "color": "#9aa7b8"}, "margin": {"l": 64, "r": 32, "t": 54, "b": 64}, "hoverlabel": {"font": {"color": "#e8edf4", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12}, "bgcolor": "#182029", "bordercolor": "#232c38"}, "legend": {"font": {"size": 11.5, "color": "#9aa7b8"}, "orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0, "bgcolor": "rgba(0,0,0,0)"}, "xaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": ""}, "tickfont": {"size": 11, "color": "#6b7889"}, "showgrid": false, "zeroline": false, "linecolor": "#2b3644", "linewidth": 1, "ticks": "outside", "ticklen": 4, "tickcolor": "#2b3644", "tickmode": "array", "tickvals": ["N7", "N5", "N3", "N2"], "ticktext": ["N7<br><span style='color:#f59e0b'>1.4\u00d7 DUV penalty</span>", "N5<br><span style='color:#f59e0b'>2.2\u00d7 DUV penalty</span>", "N3<br><span style='color:#f59e0b'>3.6\u00d7 DUV penalty</span>", "N2<br><span style='color:#f59e0b'>5.8\u00d7 DUV penalty</span>"]}, "yaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": "Good die per tool-year  (EUV baseline = 100)"}, "tickfont": {"size": 11, "color": "#6b7889"}, "showgrid": true, "gridcolor": "#1e2732", "gridwidth": 1, "zeroline": false, "linecolor": "rgba(0,0,0,0)", "ticks": "", "rangemode": "tozero"}, "paper_bgcolor": "rgba(0,0,0,0)", "plot_bgcolor": "rgba(0,0,0,0)", "height": 400, "uniformtext": {"minsize": 10, "mode": "show"}, "barmode": "group", "bargap": 0.42, "bargroupgap": 0.08, "hovermode": "closest"}};
+    window.__PLOTS__.push(Plotly.newPlot('chart-geo', f.data, f.layout, {"displayModeBar": false, "responsive": true})); })();
+  (function(){ var f = {"data": [{"cliponaxis": false, "hovertemplate": "<b>%{x}</b><br>$%{y:.4f} / PFLOP-hr<extra></extra>", "line": {"color": "#1b96c9", "dash": "solid", "shape": "spline", "smoothing": 0.5, "width": 2}, "mode": "lines+text", "name": "Terrestrial  (grid power + shell)", "text": ["", "", "", "", "", "", "", "", "", "Earth"], "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "middle right", "x": [2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035], "y": [0.21693671134678646, 0.16835684629129594, 0.13129876109949729, 0.10293913810915056, 0.0811585634502117, 0.06436447535775797, 0.05135884304530509, 0.04123925061355706, 0.03332493112083554, 0.027101438590511326], "type": "scatter"}, {"cliponaxis": false, "hovertemplate": "<b>%{x}</b><br>$%{y:.4f} / PFLOP-hr<extra></extra>", "line": {"color": "#a855f7", "dash": "solid", "shape": "spline", "smoothing": 0.5, "width": 2}, "mode": "lines+text", "name": "Orbital  (launch mass + radiators)", "text": ["", "", "", "", "", "", "", "", "", "Orbit"], "textfont": {"color": "#9aa7b8", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "textposition": "middle right", "x": [2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035], "y": [0.4387096774193548, 0.26819503894579244, 0.16568570868033378, 0.10358733680475278, 0.06562801457787702, 0.04217967123159117, 0.027521218785279106, 0.018235390669417803, 0.012268045874458483, 0.008714902617917469], "type": "scatter"}], "layout": {"template": {"data": {"histogram2dcontour": [{"type": "histogram2dcontour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "choropleth": [{"type": "choropleth", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "histogram2d": [{"type": "histogram2d", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "heatmap": [{"type": "heatmap", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "contourcarpet": [{"type": "contourcarpet", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "contour": [{"type": "contour", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "surface": [{"type": "surface", "colorbar": {"outlinewidth": 0, "ticks": ""}, "colorscale": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]]}], "mesh3d": [{"type": "mesh3d", "colorbar": {"outlinewidth": 0, "ticks": ""}}], "scatter": [{"fillpattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}, "type": "scatter"}], "parcoords": [{"type": "parcoords", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolargl": [{"type": "scatterpolargl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "bar": [{"error_x": {"color": "#2a3f5f"}, "error_y": {"color": "#2a3f5f"}, "marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "bar"}], "scattergeo": [{"type": "scattergeo", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterpolar": [{"type": "scatterpolar", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "histogram": [{"marker": {"pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "histogram"}], "scattergl": [{"type": "scattergl", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatter3d": [{"type": "scatter3d", "line": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattermap": [{"type": "scattermap", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scatterternary": [{"type": "scatterternary", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "scattercarpet": [{"type": "scattercarpet", "marker": {"colorbar": {"outlinewidth": 0, "ticks": ""}}}], "carpet": [{"aaxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "baxis": {"endlinecolor": "#2a3f5f", "gridcolor": "white", "linecolor": "white", "minorgridcolor": "white", "startlinecolor": "#2a3f5f"}, "type": "carpet"}], "table": [{"cells": {"fill": {"color": "#EBF0F8"}, "line": {"color": "white"}}, "header": {"fill": {"color": "#C8D4E3"}, "line": {"color": "white"}}, "type": "table"}], "barpolar": [{"marker": {"line": {"color": "#E5ECF6", "width": 0.5}, "pattern": {"fillmode": "overlay", "size": 10, "solidity": 0.2}}, "type": "barpolar"}], "pie": [{"automargin": true, "type": "pie"}]}, "layout": {"autotypenumbers": "strict", "colorway": ["#636efa", "#EF553B", "#00cc96", "#ab63fa", "#FFA15A", "#19d3f3", "#FF6692", "#B6E880", "#FF97FF", "#FECB52"], "font": {"color": "#2a3f5f"}, "hovermode": "closest", "hoverlabel": {"align": "left"}, "paper_bgcolor": "white", "plot_bgcolor": "#E5ECF6", "polar": {"bgcolor": "#E5ECF6", "angularaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "radialaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "ternary": {"bgcolor": "#E5ECF6", "aaxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "baxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}, "caxis": {"gridcolor": "white", "linecolor": "white", "ticks": ""}}, "coloraxis": {"colorbar": {"outlinewidth": 0, "ticks": ""}}, "colorscale": {"sequential": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "sequentialminus": [[0.0, "#0d0887"], [0.1111111111111111, "#46039f"], [0.2222222222222222, "#7201a8"], [0.3333333333333333, "#9c179e"], [0.4444444444444444, "#bd3786"], [0.5555555555555556, "#d8576b"], [0.6666666666666666, "#ed7953"], [0.7777777777777778, "#fb9f3a"], [0.8888888888888888, "#fdca26"], [1.0, "#f0f921"]], "diverging": [[0, "#8e0152"], [0.1, "#c51b7d"], [0.2, "#de77ae"], [0.3, "#f1b6da"], [0.4, "#fde0ef"], [0.5, "#f7f7f7"], [0.6, "#e6f5d0"], [0.7, "#b8e186"], [0.8, "#7fbc41"], [0.9, "#4d9221"], [1, "#276419"]]}, "xaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "yaxis": {"gridcolor": "white", "linecolor": "white", "ticks": "", "title": {"standoff": 15}, "zerolinecolor": "white", "automargin": true, "zerolinewidth": 2}, "scene": {"xaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "yaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}, "zaxis": {"backgroundcolor": "#E5ECF6", "gridcolor": "white", "linecolor": "white", "showbackground": true, "ticks": "", "zerolinecolor": "white", "gridwidth": 2}}, "shapedefaults": {"line": {"color": "#2a3f5f"}}, "annotationdefaults": {"arrowcolor": "#2a3f5f", "arrowhead": 0, "arrowwidth": 1}, "geo": {"bgcolor": "white", "landcolor": "#E5ECF6", "subunitcolor": "white", "showland": true, "showlakes": true, "lakecolor": "white"}, "title": {"x": 0.05}}}, "font": {"family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12, "color": "#9aa7b8"}, "margin": {"l": 64, "r": 104, "t": 54, "b": 52}, "hoverlabel": {"font": {"color": "#e8edf4", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 12}, "bgcolor": "#182029", "bordercolor": "#232c38"}, "legend": {"font": {"size": 11.5, "color": "#9aa7b8"}, "orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0, "bgcolor": "rgba(0,0,0,0)"}, "xaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": ""}, "tickfont": {"size": 11, "color": "#6b7889"}, "showgrid": false, "zeroline": false, "linecolor": "#2b3644", "linewidth": 1, "ticks": "outside", "ticklen": 4, "tickcolor": "#2b3644", "range": [2025.85, 2035.15], "dtick": 1}, "yaxis": {"title": {"font": {"size": 11, "color": "#6b7889"}, "text": "$ per PFLOP-hour delivered  (log scale)"}, "tickfont": {"size": 11, "color": "#6b7889"}, "showgrid": true, "gridcolor": "#1e2732", "gridwidth": 1, "zeroline": false, "linecolor": "rgba(0,0,0,0)", "ticks": "", "type": "log", "tickmode": "array", "tickvals": [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0], "ticktext": ["$0.005", "$0.01", "$0.02", "$0.05", "$0.10", "$0.20", "$0.50", "$1.00", "$2.00"]}, "paper_bgcolor": "rgba(0,0,0,0)", "plot_bgcolor": "rgba(0,0,0,0)", "height": 400, "hovermode": "x unified", "annotations": [{"align": "left", "arrowcolor": "#f59e0b", "arrowhead": 0, "arrowsize": 1, "arrowwidth": 1, "ax": 0, "ay": -44, "bgcolor": "rgba(19,26,35,0.86)", "borderpad": 4, "font": {"color": "#f59e0b", "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "size": 11}, "showarrow": true, "text": "orbital undercuts Earth \u00b7 2029.0", "visible": true, "x": 2029.0400648253444, "xref": "x", "y": -0.9911167639544687, "yref": "y"}]}};
+    window.__PLOTS__.push(Plotly.newPlot('chart-space', f.data, f.layout, {"displayModeBar": false, "responsive": true})); })();
+</script>
+
+</body>
+</html>
